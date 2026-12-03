@@ -11,7 +11,11 @@ const { exec } = require('child_process');
 const app = express();
 
 // Initialize the Gemini AI client
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
+if (!GEMINI_API_KEY) {
+    console.error('❌ GEMINI_API_KEY is missing in .env');
+}
+const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
 
 // Middleware
 app.use(express.json());
@@ -218,18 +222,49 @@ app.delete('/api/snippets/:id', async (req, res) => {
 // ==========================================
 // 4. AI CHATBOT ROUTE
 // ==========================================
+const GEMINI_MODELS = [
+    'gemini-3.5-flash-lite',
+    'gemini-4-hydrogen',
+    'gemini-3.8-flash',
+    'gemini-3.6-flash'
+];
+
 app.post('/api/chat', async (req, res) => {
     try {
         const { message } = req.body;
         if (!message) return res.status(400).json({ error: "Message is required." });
 
-        const response = await ai.models.generateContent({
-            model: 'gemini-3.6-flash',
-            contents: `You are an expert coding assistant for CompileCritic. 
+        const prompt = `You are an expert coding assistant for CompileCritic. 
             CRITICAL INSTRUCTION: Do NOT use LaTeX formatting or symbols (like $\\mathcal{O}$) for time or space complexity. Always use plain, human-readable text like O(1) or O(N). 
             
-            Request: ${message}`
-        });
+            Request: ${message}`;
+
+        let response;
+        let lastError;
+
+        for (const model of GEMINI_MODELS) {
+            try {
+                console.log(`🤖 Trying Gemini model: ${model}`);
+                response = await ai.models.generateContent({
+                    model,
+                    contents: prompt
+                });
+                console.log(`✅ Reply received from ${model}`);
+                break;
+            } catch (err) {
+                lastError = err;
+                const status = err?.status || err?.code;
+                console.error(`⚠️ ${model} failed (${status}):`, err.message);
+                if (status === 401 || status === 403) {
+                    throw err; // Stop immediately if the API key itself is rejected
+                }
+            }
+        }
+
+        if (!response) {
+            throw lastError;
+        }
+
         res.status(200).json({ reply: response.text });
     } catch (error) {
         console.error("AI Error:", error);
