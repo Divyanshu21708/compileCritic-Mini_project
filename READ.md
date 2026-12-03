@@ -137,7 +137,3 @@ Node.js + Express Server (server.js)
 * Expanded quiz question bank with deeper performance analytics
 * Personalized problem recommendations based on skill level and history
 * User progress dashboard with coding streaks, badges, and milestones
-
-## License
-
-Developed as an academic project. Feel free to explore, fork, and build upon it.
